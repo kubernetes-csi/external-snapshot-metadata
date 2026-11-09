@@ -43,6 +43,32 @@ CMDS=csi-snapshot-metadata
 
 include release-tools/build.make
 
+# Fail CI if gomock clients are stale (interface changed without go generate).
+# "make update-mocks" regenerates the clients with the mockgen version pinned
+# in go.mod; "make verify-mocks" regenerates and compares the output with the
+# committed files, like release-tools' test-vendor target.
+
+MOCK_FILES = pkg/csiclientmocks/client.mock.go pkg/k8sclientmocks/client.mock.go
+MOCKGEN_VERSION = $(shell go list -m -f '{{.Version}}' go.uber.org/mock)
+
+.PHONY: update-mocks
+# Regenerate the gomock clients with the mockgen version pinned in go.mod.
+update-mocks:
+	mkdir -p bin
+	GOFLAGS= GOBIN="$(CURDIR)/bin" go install go.uber.org/mock/mockgen@$(MOCKGEN_VERSION)
+	PATH="$(CURDIR)/bin:$$PATH" go generate ./pkg/csiclientmocks ./pkg/k8sclientmocks
+
+.PHONY: verify-mocks
+verify-mocks: update-mocks
+	@ echo; echo "### $@:"
+	@ if [ -n "$$(git status --porcelain -- $(MOCK_FILES))" ]; then \
+		echo "ERROR: generated mocks are out of date or uncommitted: run 'make update-mocks' and commit"; \
+		git status --porcelain -- $(MOCK_FILES); git --no-pager diff -- $(MOCK_FILES); exit 1; \
+	fi
+	@ echo "Generated mock clients are current."
+
+test: verify-mocks
+
 .PHONY: examples
 examples:
 	mkdir -p bin
