@@ -43,6 +43,27 @@ CMDS=csi-snapshot-metadata
 
 include release-tools/build.make
 
+# Keep mockgen in lockstep with the go.uber.org/mock module in go.mod.
+MOCKGEN_VERSION := $(shell go list -m -f '{{.Version}}' go.uber.org/mock)
+
+# Fail CI if gomock clients are stale (interface changed without go generate).
+.PHONY: test-mocks
+test: test-mocks
+test-go test-vet test-fmt: test-mocks
+test-mocks:
+	@ echo; echo "### $@:"
+	@ mockgen_bin="$$(go env GOBIN)"; \
+		if [ -z "$$mockgen_bin" ]; then \
+			gopath="$$(go env GOPATH)"; mockgen_bin="$${gopath%%:*}/bin"; \
+		fi; \
+		GOBIN="$$mockgen_bin" go install go.uber.org/mock/mockgen@$(MOCKGEN_VERSION) && \
+		PATH="$$mockgen_bin:$$PATH" go generate ./pkg/csiclientmocks ./pkg/k8sclientmocks
+	@ if ! git diff --exit-code -- pkg/csiclientmocks/client.mock.go pkg/k8sclientmocks/client.mock.go; then \
+		echo "ERROR: generated mocks are out of date; run:"; \
+		echo "  make test-mocks"; \
+		exit 1; \
+	fi
+
 .PHONY: examples
 examples:
 	mkdir -p bin
