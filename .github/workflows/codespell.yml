@@ -2,14 +2,29 @@
 # https://github.com/codespell-project/actions-codespell
 # https://github.com/codespell-project/codespell
 name: codespell
-on: [push, pull_request]
+on: [pull_request]
 jobs:
   codespell:
     name: Check for spelling errors
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          fetch-depth: 0
       - uses: codespell-project/actions-codespell@8f01853be192eb0f849a5c7d721450e7a467c579 # v2.2
         with:
           check_filenames: true
           skip: ./.git,./.github/workflows/codespell.yml,.git,*.png,*.jpg,*.svg,*.sum,./vendor,go.sum,./release-tools/prow.sh,./client/vendor
+
+      - name: Collect commit title and message
+        shell: bash
+        run: |
+          range="origin/${GITHUB_BASE_REF}..${{ github.event.pull_request.head.sha }}"
+          echo "Checking the commit title and message of:"
+          git log --oneline "$range"
+          git log --format=%B "$range" | grep -viE '^(signed-off-by|co-authored-by):' > ./pr-commit-msgs.txt
+
+      - name: Check commit title and message for spelling errors
+        uses: codespell-project/actions-codespell@8f01853be192eb0f849a5c7d721450e7a467c579 # v2.2
+        with:
+          path: ./pr-commit-msgs.txt
